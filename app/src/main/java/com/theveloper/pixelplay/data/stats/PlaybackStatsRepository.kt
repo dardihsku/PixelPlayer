@@ -240,7 +240,7 @@ class PlaybackStatsRepository @Inject constructor(
         }
 
         val songMap = songs.associateBy { it.id }
-        val normalizedEvents = filteredEvents
+        val normalizedEvents = filteredEvents.filter { songMap.containsKey(it.songId) }
 
         val segmentsBySong = normalizedEvents
             .groupBy { it.songId }
