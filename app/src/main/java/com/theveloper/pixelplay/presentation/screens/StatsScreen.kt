@@ -1262,7 +1262,7 @@ private fun CategoryMetricsSection(
                 )
             }
 
-            CategoryDimension.Artist -> summary?.topArtists.orEmpty().map {
+            CategoryDimension.Artist -> summary?.topArtists.orEmpty().take(5).map {
                 CategoryMetricEntry(
                     label = it.artist,
                     durationMs = it.totalDurationMs,
@@ -1274,7 +1274,7 @@ private fun CategoryMetricsSection(
                 )
             }
 
-            CategoryDimension.Album -> summary?.topAlbums.orEmpty().map {
+            CategoryDimension.Album -> summary?.topAlbums.orEmpty().take(5).map {
                 CategoryMetricEntry(
                     label = it.album,
                     durationMs = it.totalDurationMs,
@@ -1889,24 +1889,32 @@ private fun TopArtistsCard(
     summary: PlaybackStatsRepository.PlaybackStatsSummary?,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = MaterialTheme.colorScheme.secondaryContainer
-    val contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-    val supportingColor = contentColor.copy(alpha = 0.76f)
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val supportingColor = MaterialTheme.colorScheme.onSurfaceVariant
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp), // Consistent with Hero
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val artists = summary?.topArtists.orEmpty()
+            var showAll by rememberSaveable(artists) { mutableStateOf(artists.size <= 8) }
+            val displayedArtists = remember(artists, showAll) {
+                if (showAll || artists.size <= 8) artists else artists.take(8)
+            }
+            val maxDuration = artists.maxOfOrNull { it.totalDurationMs }?.coerceAtLeast(1L) ?: 1L
+
             Text(
                 text = stringResource(R.string.stats_section_top_artists),
                 style = MaterialTheme.typography.titleLargeEmphasized,
+                fontWeight = FontWeight.SemiBold,
                 color = contentColor
             )
-            val artists = summary?.topArtists.orEmpty()
+
             if (artists.isEmpty()) {
                 StatsEmptyState(
                     icon = Icons.Outlined.MusicNote,
@@ -1914,56 +1922,109 @@ private fun TopArtistsCard(
                     subtitle = stringResource(R.string.stats_empty_no_artists_subtitle)
                 )
             } else {
-                val maxDuration = artists.maxOf { it.totalDurationMs }.coerceAtLeast(1L)
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    artists.forEachIndexed { index, artistSummary ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                Column(
+                    modifier = Modifier.animateContentSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    displayedArtists.forEachIndexed { position, artistSummary ->
+                        val accentColor = when {
+                            position == 0 -> MaterialTheme.colorScheme.primary
+                            position < 3 -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.tertiary
+                        }
+                        val accentOnColor = when {
+                            position == 0 -> MaterialTheme.colorScheme.onPrimary
+                            position < 3 -> MaterialTheme.colorScheme.onSecondary
+                            else -> MaterialTheme.colorScheme.onTertiary
+                        }
+                        val rowContainerColor = when {
+                            position == 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            position < 3 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = rowContainerColor
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                ArtistAvatar(
-                                    name = artistSummary.artist,
-                                    containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f),
-                                    contentColor = MaterialTheme.colorScheme.secondary
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.stats_ranked_artist,
-                                            index + 1,
-                                            artistSummary.artist
-                                        ),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = contentColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CategoryRankBadge(
+                                        rank = position + 1,
+                                        accentColor = accentColor,
+                                        accentOnColor = accentOnColor,
+                                        highlighted = position == 0
                                     )
+                                    ArtistAvatar(
+                                        name = artistSummary.artist,
+                                        containerColor = accentColor.copy(alpha = 0.18f),
+                                        contentColor = accentColor
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = artistSummary.artist,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = contentColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.stats_plays_tracks,
+                                                artistSummary.playCount,
+                                                artistSummary.uniqueSongs
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = supportingColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
-                                        text = stringResource(
-                                            R.string.stats_plays_tracks,
-                                            artistSummary.playCount,
-                                            artistSummary.uniqueSongs
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = supportingColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = formatListeningDurationCompact(artistSummary.totalDurationMs),
+                                        style = rememberStatsMetricValueStyle(compact = true),
+                                        color = contentColor
                                     )
                                 }
-                                Text(
-                                    text = formatListeningDurationCompact(artistSummary.totalDurationMs),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = supportingColor
+
+                                LinearProgressIndicator(
+                                    progress = { (artistSummary.totalDurationMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                        .clip(CircleShape),
+                                    color = accentColor,
+                                    trackColor = supportingColor.copy(alpha = 0.20f)
                                 )
                             }
-                            LinearProgressIndicator(
-                                progress = { (artistSummary.totalDurationMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.secondary,
-                                trackColor = contentColor.copy(alpha = 0.18f)
-                            )
                         }
+                    }
+                }
+
+                if (artists.size > 8) {
+                    TextButton(
+                        onClick = { showAll = !showAll },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                            )
+                            .clip(RoundedCornerShape(16.dp))
+                    ) {
+                        Text(
+                            text = if (showAll) "Show less" else "Show all ${artists.size} artists",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -2006,24 +2067,32 @@ private fun TopAlbumsCard(
     summary: PlaybackStatsRepository.PlaybackStatsSummary?,
     modifier: Modifier = Modifier
 ) {
-    val containerColor = MaterialTheme.colorScheme.tertiaryContainer
-    val contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-    val supportingColor = contentColor.copy(alpha = 0.76f)
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    val supportingColor = MaterialTheme.colorScheme.onSurfaceVariant
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp), // Consistent with Hero
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val albums = summary?.topAlbums.orEmpty()
+            var showAll by rememberSaveable(albums) { mutableStateOf(albums.size <= 8) }
+            val displayedAlbums = remember(albums, showAll) {
+                if (showAll || albums.size <= 8) albums else albums.take(8)
+            }
+            val maxDuration = albums.maxOfOrNull { it.totalDurationMs }?.coerceAtLeast(1L) ?: 1L
+
             Text(
                 text = stringResource(R.string.stats_section_top_albums),
                 style = MaterialTheme.typography.titleLargeEmphasized,
+                fontWeight = FontWeight.SemiBold,
                 color = contentColor
             )
-            val albums = summary?.topAlbums.orEmpty()
+
             if (albums.isEmpty()) {
                 StatsEmptyState(
                     icon = Icons.Outlined.Album,
@@ -2031,59 +2100,112 @@ private fun TopAlbumsCard(
                     subtitle = stringResource(R.string.stats_empty_no_albums_subtitle)
                 )
             } else {
-                val maxDuration = albums.maxOf { it.totalDurationMs }.coerceAtLeast(1L)
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    albums.forEachIndexed { index, albumSummary ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                Column(
+                    modifier = Modifier.animateContentSize(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    displayedAlbums.forEachIndexed { position, albumSummary ->
+                        val accentColor = when {
+                            position == 0 -> MaterialTheme.colorScheme.primary
+                            position < 3 -> MaterialTheme.colorScheme.secondary
+                            else -> MaterialTheme.colorScheme.tertiary
+                        }
+                        val accentOnColor = when {
+                            position == 0 -> MaterialTheme.colorScheme.onPrimary
+                            position < 3 -> MaterialTheme.colorScheme.onSecondary
+                            else -> MaterialTheme.colorScheme.onTertiary
+                        }
+                        val rowContainerColor = when {
+                            position == 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            position < 3 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.36f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = rowContainerColor
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                SmartImage(
-                                    model = albumSummary.albumArtUri,
-                                    contentDescription = albumSummary.album,
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(16.dp)),
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.stats_ranked_album,
-                                            index + 1,
-                                            albumSummary.album
-                                        ),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = contentColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CategoryRankBadge(
+                                        rank = position + 1,
+                                        accentColor = accentColor,
+                                        accentOnColor = accentOnColor,
+                                        highlighted = position == 0
                                     )
+                                    SmartImage(
+                                        model = albumSummary.albumArtUri,
+                                        contentDescription = albumSummary.album,
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(RoundedCornerShape(14.dp)),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = albumSummary.album,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = contentColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.stats_plays_tracks,
+                                                albumSummary.playCount,
+                                                albumSummary.uniqueSongs
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = supportingColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
-                                        text = stringResource(
-                                            R.string.stats_plays_tracks,
-                                            albumSummary.playCount,
-                                            albumSummary.uniqueSongs
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = supportingColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = formatListeningDurationCompact(albumSummary.totalDurationMs),
+                                        style = rememberStatsMetricValueStyle(compact = true),
+                                        color = contentColor
                                     )
                                 }
-                                Text(
-                                    text = formatListeningDurationCompact(albumSummary.totalDurationMs),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = supportingColor
+
+                                LinearProgressIndicator(
+                                    progress = { (albumSummary.totalDurationMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp)
+                                        .clip(CircleShape),
+                                    color = accentColor,
+                                    trackColor = supportingColor.copy(alpha = 0.20f)
                                 )
                             }
-                            LinearProgressIndicator(
-                                progress = { (albumSummary.totalDurationMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.tertiary,
-                                trackColor = contentColor.copy(alpha = 0.18f)
-                            )
                         }
+                    }
+                }
+
+                if (albums.size > 8) {
+                    TextButton(
+                        onClick = { showAll = !showAll },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                            )
+                            .clip(RoundedCornerShape(16.dp))
+                    ) {
+                        Text(
+                            text = if (showAll) "Show less" else "Show all ${albums.size} albums",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
