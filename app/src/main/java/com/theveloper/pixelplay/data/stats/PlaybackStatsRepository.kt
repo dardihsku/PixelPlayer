@@ -381,7 +381,7 @@ class PlaybackStatsRepository @Inject constructor(
                 compareByDescending<ArtistPlaybackSummary> { it.totalDurationMs }
                     .thenByDescending { it.playCount }
             )
-            .take(5)
+            .take(100)
 
         val topAlbums = segmentsBySong.entries
             .groupBy { (songId, _) ->
@@ -407,7 +407,7 @@ class PlaybackStatsRepository @Inject constructor(
                 compareByDescending<AlbumPlaybackSummary> { it.totalDurationMs }
                     .thenByDescending { it.playCount }
             )
-            .take(5)
+            .take(100)
 
         val peakTimeline = timelineEntries
             .filter { it.totalDurationMs > 0L }
